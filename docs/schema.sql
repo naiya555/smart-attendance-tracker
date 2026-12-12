@@ -1,8 +1,15 @@
 -- =============================================================================
--- Smart Attendance — database design draft (NOT APPLIED YET)
+-- Smart Attendance — database design reference
 -- Target: Supabase Postgres 15+
--- Apply order: this file lives in supabase/migrations/ as numbered migrations
--- in the real build. Review copy only.
+--
+-- This file is the design record only. The runnable version lives in
+-- supabase/migrations/0001_foundation.sql, 0002_academics.sql and
+-- 0003_calendar_reviews_storage.sql, which were applied and verified against
+-- PostgreSQL 17 with supabase/tests/local/run.sh.
+-- Differences from this draft:
+--   * slot_range uses an immutable expression (see the timetables section).
+--   * the audit trigger writes clock_timestamp(), so same-transaction edits
+--     keep their order.
 -- =============================================================================
 
 create extension if not exists pgcrypto;
@@ -252,10 +259,20 @@ create index idx_timetables_user_day on public.timetables(user_id, day_of_week);
 create index idx_timetables_class on public.timetables(class_id) where class_id is not null;
 
 -- no two active personal slots may overlap on the same day
+-- A generated column may only use immutable functions, so the range is built
+-- from timestamps plus intervals. The week starts on Monday 2000-01-03.
 alter table public.timetables
   add column slot_range tsrange generated always as (
-    tsrange(date '2000-01-01' + interval '1 day' * day_of_week + start_time,
-            date '2000-01-01' + interval '1 day' * day_of_week + end_time, '[)')
+    tsrange(
+      timestamp '2000-01-03 00:00:00'
+        + make_interval(days => day_of_week::int)
+        + make_interval(hours => extract(hour from start_time)::int,
+                        mins => extract(minute from start_time)::int),
+      timestamp '2000-01-03 00:00:00'
+        + make_interval(days => day_of_week::int)
+        + make_interval(hours => extract(hour from end_time)::int,
+                        mins => extract(minute from end_time)::int),
+      '[)')
   ) stored;
 
 alter table public.timetables
