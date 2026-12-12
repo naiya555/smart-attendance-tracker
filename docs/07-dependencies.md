@@ -55,6 +55,7 @@ Versions below are the current registry versions on this machine (checked today 
 
 1. **Vite 8 + vite-plugin-pwa 2 + Tailwind 4** together: new combination. I will prove the build works before writing features. If PWA plugin is not ready for Vite 8, I fall back to Vite 7 for the whole project rather than mixing.
 2. **TypeScript 7**: if a dependency's types break, pin TS 5.9. The choice is made once, at setup.
+   *Resolved at setup:* `typescript-eslint` 8 requires `typescript >=4.8.4 <6.1.0`, so the project pins **TypeScript 5.9**. Path aliases use a `./src/*` value with no `baseUrl`, which works on both versions, so an upgrade later is small.
 3. **Capacitor 9** needs Gradle/AGP versions that match its template; I follow the generated template rather than hand-editing Gradle.
 4. **`pdfjs-dist` 6** ships ESM only. Worker setup must use `new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url)`; test with a real file.
 5. **`xlsx` 0.18.5 on npm** has known advisories (prototype pollution / ReDoS) that matter mainly when *reading* untrusted files. We only *write* files, which is safe, but I will note it and check for a newer patched source.

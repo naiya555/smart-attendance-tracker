@@ -21,7 +21,10 @@ export function Progress({
       aria-valuemax={safeMax}
       aria-valuenow={value}
       aria-label={label}
-      className={cn('h-2 w-full overflow-hidden rounded-full bg-surface-muted', className)}
+      className={cn(
+        'h-2 w-full overflow-hidden rounded-full bg-surface-muted',
+        className,
+      )}
     >
       <div
         className="h-full rounded-full bg-brand-500 transition-[width]"

@@ -19,7 +19,9 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
       return (
         <div className="mx-auto max-w-lg px-4 py-16 text-center">
           <h1 className="text-lg font-semibold">Something went wrong</h1>
-          <p className="mt-2 break-words text-sm text-ink-muted">{this.state.error.message}</p>
+          <p className="mt-2 break-words text-sm text-ink-muted">
+            {this.state.error.message}
+          </p>
           <button
             type="button"
             onClick={() => this.setState({ error: null })}
