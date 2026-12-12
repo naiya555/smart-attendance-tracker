@@ -1,0 +1,30 @@
+node_modules
+dist
+
+# Tool artifacts (agent workspace, attached blueprint)
+.freebuff/
+.cloud-attachments/
+dist-ssr
+coverage
+*.local
+.env
+.env.*
+!.env.example
+
+# Android / Capacitor
+android/app/build
+android/.gradle
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Logs and editor
+logs
+*.log
+npm-debug.log*
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea
