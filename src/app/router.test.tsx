@@ -58,22 +58,23 @@ function renderAt(path: string, auth: AuthContextValue = signedIn) {
 }
 
 describe('routes', () => {
-  it.each(screenPaths)('renders a screen at %s', (path) => {
+  it.each(screenPaths)('renders a screen at %s', async (path) => {
     renderAt(path)
 
-    const heading = screen.getAllByRole('heading', { level: 1 })[0]
-    expect(heading).toBeDefined()
-    expect(heading?.textContent?.length ?? 0).toBeGreaterThan(0)
+    // Each screen is a lazy chunk, so wait for the import to settle.
+    const headings = await screen.findAllByRole('heading', { level: 1 })
+    expect(headings[0]).toBeDefined()
+    expect(headings[0]?.textContent?.length ?? 0).toBeGreaterThan(0)
   })
 
-  it('sends a signed-out visitor to the sign-in screen', () => {
+  it('sends a signed-out visitor to the sign-in screen', async () => {
     const router = renderAt('/dashboard', {
       ...signedIn,
       status: 'signed_out',
       user: null,
     })
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Sign in')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Sign in')
     expect(router.state.location.pathname).toBe('/auth')
   })
 

@@ -1,32 +1,44 @@
+import { Suspense, type ReactNode } from 'react'
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { AppShell } from '@/app/AppShell'
 import { ProtectedRoute } from '@/app/ProtectedRoute'
 import { RouteError } from '@/app/RouteError'
-import { AuthPage } from '@/features/auth/pages/AuthPage'
-import { ProfilePage } from '@/features/profile/pages/ProfilePage'
-import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
-import { SubjectsPage } from '@/features/subjects/pages/SubjectsPage'
-import { TimetablePage } from '@/features/timetable/pages/TimetablePage'
-import { TimetableUploadPage } from '@/features/timetableUpload/pages/TimetableUploadPage'
-import { AttendancePage } from '@/features/attendance/pages/AttendancePage'
-import { CalendarPage } from '@/features/calendar/pages/CalendarPage'
-import { GroupsPage } from '@/features/groups/pages/GroupsPage'
-import { FifteenDayReviewsPage } from '@/features/reviews/pages/FifteenDayReviewsPage'
-import { MonthlyReviewsPage } from '@/features/reviews/pages/MonthlyReviewsPage'
-import { SemesterReviewPage } from '@/features/reviews/pages/SemesterReviewPage'
-import { EndTermReportPage } from '@/features/reports/pages/EndTermReportPage'
-import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage'
-import { SettingsPage } from '@/features/settings/pages/SettingsPage'
+import { RouteFallback } from '@/app/RouteFallback'
+import {
+  AttendancePage,
+  AuthPage,
+  CalendarPage,
+  DashboardPage,
+  EndTermReportPage,
+  FifteenDayReviewsPage,
+  GroupsPage,
+  MonthlyReviewsPage,
+  NotificationsPage,
+  ProfilePage,
+  SemesterReviewPage,
+  SettingsPage,
+  SubjectsPage,
+  TimetablePage,
+  TimetableUploadPage,
+} from '@/app/screens'
+
+function screen(element: ReactNode) {
+  return <Suspense fallback={<RouteFallback />}>{element}</Suspense>
+}
 
 /**
  * The single route table: 15 screens plus the redirects.
  * The two /auth screens are public; everything else sits behind ProtectedRoute.
  */
 export const routes: RouteObject[] = [
-  { path: '/auth', element: <AuthPage initialMode="signin" />, errorElement: <RouteError /> },
+  {
+    path: '/auth',
+    element: screen(<AuthPage initialMode="signin" />),
+    errorElement: <RouteError />,
+  },
   {
     path: '/auth/reset',
-    element: <AuthPage initialMode="new-password" />,
+    element: screen(<AuthPage initialMode="new-password" />),
     errorElement: <RouteError />,
   },
   {
@@ -38,22 +50,22 @@ export const routes: RouteObject[] = [
         element: <AppShell />,
         children: [
           { index: true, element: <Navigate to="/dashboard" replace /> },
-          { path: 'dashboard', element: <DashboardPage /> },
-          { path: 'profile', element: <ProfilePage /> },
-          { path: 'subjects', element: <SubjectsPage /> },
-          { path: 'timetable', element: <TimetablePage /> },
-          { path: 'timetable/upload', element: <TimetableUploadPage /> },
-          { path: 'attendance', element: <AttendancePage /> },
-          { path: 'attendance/:date', element: <AttendancePage /> },
-          { path: 'calendar', element: <CalendarPage /> },
-          { path: 'groups', element: <GroupsPage /> },
-          { path: 'groups/:id', element: <GroupsPage /> },
-          { path: 'reviews/15-day', element: <FifteenDayReviewsPage /> },
-          { path: 'reviews/monthly', element: <MonthlyReviewsPage /> },
-          { path: 'reviews/semester', element: <SemesterReviewPage /> },
-          { path: 'reports/end-term', element: <EndTermReportPage /> },
-          { path: 'notifications', element: <NotificationsPage /> },
-          { path: 'settings', element: <SettingsPage /> },
+          { path: 'dashboard', element: screen(<DashboardPage />) },
+          { path: 'profile', element: screen(<ProfilePage />) },
+          { path: 'subjects', element: screen(<SubjectsPage />) },
+          { path: 'timetable', element: screen(<TimetablePage />) },
+          { path: 'timetable/upload', element: screen(<TimetableUploadPage />) },
+          { path: 'attendance', element: screen(<AttendancePage />) },
+          { path: 'attendance/:date', element: screen(<AttendancePage />) },
+          { path: 'calendar', element: screen(<CalendarPage />) },
+          { path: 'groups', element: screen(<GroupsPage />) },
+          { path: 'groups/:id', element: screen(<GroupsPage />) },
+          { path: 'reviews/15-day', element: screen(<FifteenDayReviewsPage />) },
+          { path: 'reviews/monthly', element: screen(<MonthlyReviewsPage />) },
+          { path: 'reviews/semester', element: screen(<SemesterReviewPage />) },
+          { path: 'reports/end-term', element: screen(<EndTermReportPage />) },
+          { path: 'notifications', element: screen(<NotificationsPage />) },
+          { path: 'settings', element: screen(<SettingsPage />) },
           { path: '*', element: <Navigate to="/dashboard" replace /> },
         ],
       },

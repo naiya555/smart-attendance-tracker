@@ -89,14 +89,22 @@ Repo init, `.gitignore`, `.env.example`, TypeScript strict, ESLint, Prettier, Vi
 - Hosting config for PWA; APK build instructions; README with setup, env vars, migration order, and how to run tests.
 - **Exit check:** all tests green, `npm run build` green, `npx cap sync` green, APK builds, and I report exactly what I could and could not verify.
 
-## Tracked follow-up: bundle size
+## Done: bundle size
 
-The Phase 2 build is 771 kB of JavaScript, above Vite's 500 kB warning. Split it before the PWA phase, in this order:
+The Phase 2 build was 771 kB of JavaScript, above Vite's 500 kB warning. Steps 1 and the vendor split are done; the parsers follow their own phase.
 
-1. Route-level `React.lazy` for every screen, with the app shell kept in the main chunk.
-2. Lazy-load `recharts` inside `ChartCard`, so no chart library loads until a chart shows.
-3. Lazy-load the heavy parsers in their own import, one per feature: `pdfjs-dist` (PDF), `tesseract.js` (OCR), `xlsx` (export).
-4. Re-check `npm run build` after each step and keep every chunk under 500 kB.
+| Step | Largest JS chunk | Gzip |
+| --- | --- | --- |
+| Before | 771.20 kB (one file) | 226.24 kB |
+| Route-level `React.lazy` (`src/app/screens.tsx`) | 607.28 kB + a 9.9 kB `SubjectsPage` chunk per screen | 178.82 kB |
+| Vendor groups in `vite.config.ts` | 310.25 kB (`react-vendor`) | 97.96 kB |
+
+Final chunks: `react-vendor` 310 kB, `supabase-vendor` 219 kB, `zod-vendor` 79 kB, app shell 77 kB, then one chunk per screen (0.5–14 kB). No chunk is near the 500 kB warning.
+
+Still open, in their phases:
+
+1. `recharts` stays in a dynamic import inside `ChartCard` when the first chart is built (Phase 10). Today nothing imports it, so it is not in the bundle at all.
+2. `pdfjs-dist` (Phase 5), `tesseract.js` (Phase 5) and `xlsx` (Phase 11) are not installed yet. Each one arrives as its own dynamic import in the feature that uses it, and the build is re-checked in that phase.
 
 ## Order notes
 
