@@ -23,7 +23,8 @@ for file in \
   "tests/local/00_stubs.sql" \
   "migrations/0001_foundation.sql" \
   "migrations/0002_academics.sql" \
-  "migrations/0003_calendar_reviews_storage.sql"; do
+  "migrations/0003_calendar_reviews_storage.sql" \
+  "migrations/0004_profile_groups.sql"; do
   echo "=== $file"
   if ! docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -v ON_ERROR_STOP=1 -q \
        < "$ROOT/$file"; then
@@ -33,10 +34,11 @@ for file in \
   fi
 done
 
-if [ "$status" -eq 0 ]; then
-  echo "=== tests/local/10_verify.sql"
+for file in "tests/local/10_verify.sql" "tests/local/20_verify_phase3.sql"; do
+  if [ "$status" -ne 0 ]; then break; fi
+  echo "=== $file"
   docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -v ON_ERROR_STOP=1 \
-    < "$ROOT/tests/local/10_verify.sql" || status=1
-fi
+    < "$ROOT/$file" || status=1
+done
 
 exit "$status"
