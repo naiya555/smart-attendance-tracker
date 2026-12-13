@@ -89,6 +89,15 @@ Repo init, `.gitignore`, `.env.example`, TypeScript strict, ESLint, Prettier, Vi
 - Hosting config for PWA; APK build instructions; README with setup, env vars, migration order, and how to run tests.
 - **Exit check:** all tests green, `npm run build` green, `npx cap sync` green, APK builds, and I report exactly what I could and could not verify.
 
+## Tracked follow-up: bundle size
+
+The Phase 2 build is 771 kB of JavaScript, above Vite's 500 kB warning. Split it before the PWA phase, in this order:
+
+1. Route-level `React.lazy` for every screen, with the app shell kept in the main chunk.
+2. Lazy-load `recharts` inside `ChartCard`, so no chart library loads until a chart shows.
+3. Lazy-load the heavy parsers in their own import, one per feature: `pdfjs-dist` (PDF), `tesseract.js` (OCR), `xlsx` (export).
+4. Re-check `npm run build` after each step and keep every chunk under 500 kB.
+
 ## Order notes
 
 - Phase 9 is scheduled after attendance exists because the engine needs real rows to be meaningful, but the pure module and its tests can be written earlier if you want them sooner. The UI will not display placeholder numbers in the meantime; it shows an empty state.

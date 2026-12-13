@@ -24,5 +24,26 @@ export function friendlyError(error: unknown): string {
   if (lower.includes('email link is invalid or has expired')) {
     return 'This link has expired. Request a new reset email.'
   }
+  if (lower.includes('invalid_invite_code')) {
+    return 'That invite code does not match any class. Check it and try again.'
+  }
+  if (lower.includes('unknown_semester')) {
+    return 'That semester does not belong to your account.'
+  }
+  if (lower.includes('not_class_owner')) {
+    return 'Only the group owner can do that.'
+  }
+  if (lower.includes('owner_cannot_leave')) {
+    return 'The owner cannot leave the group. Remove the members first.'
+  }
+  if (lower.includes('owner_role_locked')) {
+    return 'The owner role cannot be changed.'
+  }
+  if (lower.includes('not_a_member')) {
+    return 'You are not a member of this group.'
+  }
+  if (lower.includes('duplicate key') && lower.includes('invite_code')) {
+    return 'That invite code is already in use. Try again.'
+  }
   return message
 }

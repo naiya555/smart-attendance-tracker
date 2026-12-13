@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { ToastProvider } from '@/components/ui/Toast'
 import { routes } from '@/app/router'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 
@@ -38,13 +40,21 @@ const screenPaths = [
   '/settings',
 ]
 
-function renderAt(path: string) {
+function renderAt(path: string, auth: AuthContextValue = signedIn) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
   render(
-    <AuthContext.Provider value={signedIn}>
-      <RouterProvider router={router} />
-    </AuthContext.Provider>,
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={auth}>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   )
+
+  return router
 }
 
 describe('routes', () => {
@@ -57,24 +67,18 @@ describe('routes', () => {
   })
 
   it('sends a signed-out visitor to the sign-in screen', () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/dashboard'] })
-    render(
-      <AuthContext.Provider value={{ ...signedIn, status: 'signed_out', user: null }}>
-        <RouterProvider router={router} />
-      </AuthContext.Provider>,
-    )
+    const router = renderAt('/dashboard', {
+      ...signedIn,
+      status: 'signed_out',
+      user: null,
+    })
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Sign in')
     expect(router.state.location.pathname).toBe('/auth')
   })
 
   it('shows the session check while loading', () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/dashboard'] })
-    render(
-      <AuthContext.Provider value={{ ...signedIn, status: 'loading', user: null }}>
-        <RouterProvider router={router} />
-      </AuthContext.Provider>,
-    )
+    renderAt('/dashboard', { ...signedIn, status: 'loading', user: null })
 
     expect(screen.getByRole('status').textContent).toContain('Checking your session')
   })

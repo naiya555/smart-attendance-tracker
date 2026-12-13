@@ -73,6 +73,8 @@ semesters 1─N review_periods 1─N attendance_reports
 12. **Notification `dedupe_key`** prevents a reminder from repeating on every render.
 13. **`profiles` INSERT policy removed.** Profile rows come from the `auth.users` trigger, so a client cannot create a profile for another id (it could not anyway, but now there is one path).
 14. **`lectures.notes` kept; `attendance.remarks` kept**, so a student can record "medical leave" without a status change.
+15. **One active semester per student.** Migration `0004` adds a trigger that switches the other semesters off. `activate_semester()` changes the flag and `profiles.current_semester_id` in one call, so the two cannot disagree.
+16. **Class-group management runs in RPCs (`0004`).** `rotate_invite_code()`, `set_class_member_role()`, `remove_class_member()` and `leave_class()` check the caller on the server: owner only, and the owner cannot leave or change its own role. `class_member_directory()` gives classmates the name, role and join date of the members in their own group, which is the only profile data a non-owner can read.
 
 ## 5. Indexes
 
