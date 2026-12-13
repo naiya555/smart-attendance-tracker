@@ -4,6 +4,8 @@
  * re-upload. Nothing here writes to the database.
  */
 
+import { minutesOf } from '@/features/timetable/validation'
+
 export type DraftRow = {
   id: string
   dayOfWeek: number | null
@@ -36,10 +38,18 @@ const DAY_WORDS: Record<string, number> = {
   saturday: 6,
 }
 
+/** One word becomes a day number, or null when it is not a day name. */
+export function parseDayWord(word: string): number | null {
+  const key = word.toLowerCase().replace(/[^a-z]/g, '')
+  if (key.length === 0) return null
+  return DAY_WORDS[key] ?? null
+}
+
 const DAY_PREFIX = /^([A-Za-z]{3,9})\.?,?\s*/
 
-const TIME_RANGE =
-  /(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*(?:-|–|—|to|till)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?/i
+// A single clock range: `9-10`, `09:00-10:00`, `10:30 AM - 11:30 AM`.
+const TIME_RANGE_SOURCE =
+  '(\\d{1,2})(?:[:.](\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?)?\\s*(?:-|–|—|to|till)\\s*(\\d{1,2})(?:[:.](\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?)?'
 
 const ROOM =
   /(?:room|class\s*room|hall|lab(?:oratory)?|seminar(?:\s*hall)?)\s*(?:no\.?|number|:|-)?\s*([A-Za-z0-9][A-Za-z0-9/-]{0,9})/i
@@ -71,10 +81,85 @@ function clean(text: string): string {
   return text.replace(/\s+/g, ' ').replace(SEPARATORS, '').trim()
 }
 
+export type TimedRange = {
+  startTime: string
+  endTime: string
+  /** Where the range starts in the text it was found in. */
+  index: number
+  length: number
+}
+
 /**
- * One line of text becomes at most one draft row. A line without a time
- * range is not a slot, so it is skipped; a line that is only a day name sets
- * the day for the rows below it, which is how table-style PDFs read.
+ * Every readable clock range in a piece of text, left to right. Ranges that
+ * would run backwards are dropped, because they are dates or numbers, not a
+ * lecture.
+ */
+export function timeRangesIn(text: string): TimedRange[] {
+  const ranges: TimedRange[] = []
+  const regex = new RegExp(TIME_RANGE_SOURCE, 'gi')
+  let match: RegExpExecArray | null
+
+  while ((match = regex.exec(text)) !== null) {
+    const startTime = parseClock(match[1] ?? '', match[2], match[3] ?? undefined)
+    const endTime = parseClock(match[4] ?? '', match[5], match[6] ?? undefined)
+
+    if (
+      startTime !== null &&
+      endTime !== null &&
+      minutesOf(endTime) > minutesOf(startTime)
+    ) {
+      ranges.push({
+        startTime,
+        endTime,
+        index: match.index,
+        length: match[0].length,
+      })
+    }
+
+    if (match.index === regex.lastIndex) regex.lastIndex += 1
+  }
+
+  return ranges
+}
+
+/** Splits a room number off a subject name. */
+export function splitRoom(text: string): { subjectText: string; classroom: string } {
+  const roomMatch = text.match(ROOM)
+  if (!roomMatch) return { subjectText: text, classroom: '' }
+
+  return {
+    subjectText: clean(text.replace(roomMatch[0], ' ')),
+    classroom: (roomMatch[1] ?? '').toUpperCase(),
+  }
+}
+
+function subjectOf(text: string): string {
+  // A short remainder is a plausible subject; a long one is a sentence
+  // (headers, footnotes), so only the first part is kept.
+  if (text.length <= 60) return text
+  return (
+    text
+      .split(/\s{2,}/)[0]
+      ?.slice(0, 60)
+      .trim() ?? ''
+  )
+}
+
+function countDayWords(text: string): number {
+  const days = new Set<number>()
+  for (const word of text.split(/\s+/)) {
+    const day = parseDayWord(word)
+    if (day !== null) days.add(day)
+  }
+  return days.size
+}
+
+/**
+ * One line of text becomes at most one draft row per clock range. A line
+ * without a time range is not a slot, so it is skipped; a line that is only a
+ * day name sets the day for the rows below it, which is how table-style PDFs
+ * read. A grid header (three or more day names) is skipped, because it is not
+ * a lecture.
  */
 export function parseTimetableText(text: string, makeId: () => string): DraftRow[] {
   const rows: DraftRow[] = []
@@ -83,14 +168,14 @@ export function parseTimetableText(text: string, makeId: () => string): DraftRow
   for (const rawLine of text.split(/\r?\n/)) {
     const line = clean(rawLine)
     if (line.length === 0) continue
+    if (countDayWords(line) >= 3) continue
 
     let rest = line
-    const dayMatch = rest.match(DAY_PREFIX)
     let day = currentDay
+    const dayMatch = rest.match(DAY_PREFIX)
     if (dayMatch) {
-      const word = (dayMatch[1] ?? '').toLowerCase()
-      const found = DAY_WORDS[word]
-      if (found !== undefined) {
+      const found = parseDayWord(dayMatch[1] ?? '')
+      if (found !== null) {
         day = found
         rest = clean(rest.slice(dayMatch[0].length))
         if (rest.length === 0) {
@@ -100,53 +185,35 @@ export function parseTimetableText(text: string, makeId: () => string): DraftRow
       }
     }
 
-    const timeMatch = rest.match(TIME_RANGE)
-    if (!timeMatch) continue
+    const ranges = timeRangesIn(rest)
+    if (ranges.length === 0) continue
 
-    const startTime = parseClock(
-      timeMatch[1] ?? '',
-      timeMatch[2],
-      timeMatch[3] ?? undefined,
-    )
-    const endTime = parseClock(
-      timeMatch[4] ?? '',
-      timeMatch[5],
-      timeMatch[6] ?? undefined,
-    )
-    if (!startTime || !endTime) continue
+    for (const [index, range] of ranges.entries()) {
+      const next = ranges[index + 1]
+      const after = clean(
+        next
+          ? rest.slice(range.index + range.length, next.index)
+          : rest.slice(range.index + range.length),
+      )
+      const before = index === 0 ? clean(rest.slice(0, range.index)) : ''
+      const split = splitRoom(after.length > 0 ? after : before)
+      const subjectText = subjectOf(split.subjectText)
 
-    let subjectText = clean(rest.replace(timeMatch[0], ' '))
-    const roomMatch = subjectText.match(ROOM)
-    let classroom = ''
-    if (roomMatch) {
-      classroom = (roomMatch[1] ?? '').toUpperCase()
-      subjectText = clean(subjectText.replace(roomMatch[0], ' '))
+      let confidence = 0.4 // a complete time range is the strong signal
+      if (day !== null) confidence += 0.3
+      if (subjectText.length > 0) confidence += 0.3
+
+      rows.push({
+        id: makeId(),
+        dayOfWeek: day,
+        startTime: range.startTime,
+        endTime: range.endTime,
+        subjectText,
+        classroom: split.classroom,
+        confidence: Math.min(1, Number(confidence.toFixed(2))),
+        sourceLine: line.slice(0, 200),
+      })
     }
-
-    // A short remainder is a plausible subject; a long one is a sentence
-    // (headers, footnotes), so only the code-like words are kept.
-    if (subjectText.length > 60) {
-      subjectText =
-        subjectText
-          .split(/\s{2,}/)[0]
-          ?.slice(0, 60)
-          .trim() ?? ''
-    }
-
-    let confidence = 0.4 // a complete time range is the strong signal
-    if (day !== null) confidence += 0.3
-    if (subjectText.length > 0) confidence += 0.3
-
-    rows.push({
-      id: makeId(),
-      dayOfWeek: day,
-      startTime,
-      endTime,
-      subjectText,
-      classroom,
-      confidence: Math.min(1, Number(confidence.toFixed(2))),
-      sourceLine: line.slice(0, 200),
-    })
   }
 
   return rows

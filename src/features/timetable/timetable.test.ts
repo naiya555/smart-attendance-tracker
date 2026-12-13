@@ -12,6 +12,11 @@ import {
   parseTimetableText,
 } from '@/features/timetableUpload/parse'
 import {
+  parsePositionedText,
+  parseTextPages,
+  type PositionedText,
+} from '@/features/timetableUpload/layout'
+import {
   reviewIsReady,
   rowProblems,
   type ReviewRow,
@@ -142,6 +147,94 @@ describe('timetable text', () => {
     const rows = parseTimetableText('Mon 9:00 am - 10:30 am Maths', makeId)
     expect(rows[0]?.startTime).toBe('09:00')
     expect(rows[0]?.endTime).toBe('10:30')
+  })
+
+  it('reads several times that sit on one line as separate rows', () => {
+    const rows = parseTimetableText('Mon 9:00-10:00 Maths 11:00-12:00 Physics', makeId)
+    expect(rows.map((row) => `${row.startTime}-${row.endTime}`)).toEqual([
+      '09:00-10:00',
+      '11:00-12:00',
+    ])
+    expect(rows.map((row) => row.subjectText)).toEqual(['Maths', 'Physics'])
+    expect(rows.every((row) => row.dayOfWeek === 1)).toBe(true)
+  })
+})
+
+describe('grid timetable', () => {
+  const at = (text: string, x: number, y: number, width = 40): PositionedText => ({
+    text,
+    x,
+    y,
+    width,
+    height: 10,
+  })
+
+  // Days across the top, clock ranges down the left column, one subject per
+  // cell. This is the common college layout that line-by-line reading misses.
+  const grid = [
+    at('Mon', 200, 50),
+    at('Tue', 300, 50),
+    at('Wed', 400, 50),
+    at('Thu', 500, 50),
+    at('Fri', 600, 50),
+    at('9:00-10:00', 40, 100, 70),
+    at('10:00-11:00', 40, 150, 80),
+    at('Maths', 210, 100),
+    at('Physics', 310, 100),
+    at('Chemistry', 410, 150, 60),
+    at('Lab', 510, 150),
+  ]
+
+  it('reads a day-column grid from word positions', () => {
+    const rows = parsePositionedText(grid, 700, makeId)
+    expect(
+      rows.map(
+        (row) => `${row.dayOfWeek} ${row.startTime}-${row.endTime} ${row.subjectText}`,
+      ),
+    ).toEqual([
+      '1 09:00-10:00 Maths',
+      '2 09:00-10:00 Physics',
+      '3 10:00-11:00 Chemistry',
+      '4 10:00-11:00 Lab',
+    ])
+  })
+
+  it('keeps a grid out of the plain line parser', () => {
+    const rows = parseTextPages(
+      [
+        {
+          pageNumber: 1,
+          text: [
+            'Mon Tue Wed Thu Fri',
+            '9:00-10:00 Maths Physics',
+            '10:00-11:00 Chemistry Lab',
+          ].join('\n'),
+          items: grid,
+          width: 700,
+          height: 800,
+        },
+      ],
+      makeId,
+    )
+    expect(rows).toHaveLength(4)
+    expect(rows.every((row) => row.dayOfWeek !== null)).toBe(true)
+  })
+
+  // Times across the top, days down the left column.
+  it('reads a transposed grid', () => {
+    const items = [
+      at('9:00-10:00', 200, 50, 70),
+      at('11:00-12:00', 400, 50, 70),
+      at('Mon', 30, 100, 30),
+      at('Maths', 210, 100),
+      at('Physics', 410, 100, 50),
+      at('Tue', 30, 160, 30),
+      at('DBMS', 210, 160),
+    ]
+    const rows = parsePositionedText(items, 700, makeId)
+    expect(
+      rows.map((row) => `${row.dayOfWeek} ${row.startTime} ${row.subjectText}`),
+    ).toEqual(['1 09:00 Maths', '1 11:00 Physics', '2 09:00 DBMS'])
   })
 })
 

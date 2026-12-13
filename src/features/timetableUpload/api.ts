@@ -102,6 +102,32 @@ export async function saveUpload(
 }
 
 /**
+ * Discard removes the stored file first, then marks the row `discarded`, so a
+ * cancelled upload leaves neither an orphan file nor a `pending_review` row.
+ * A file that is already gone is not an error: the row still needs the mark.
+ */
+export async function discardUpload(
+  upload: Pick<UploadRecord, 'id' | 'storage_path'>,
+): Promise<void> {
+  const supabase = getSupabase()
+
+  const { error: storageError } = await supabase.storage
+    .from('timetable-uploads')
+    .remove([upload.storage_path])
+
+  if (storageError && !/not\s*found/i.test(storageError.message)) {
+    throw storageError
+  }
+
+  const { error } = await supabase
+    .from('timetable_uploads')
+    .update({ status: 'discarded' })
+    .eq('id', upload.id)
+
+  if (error) throw error
+}
+
+/**
  * The only path that writes timetable slots from an upload, and it runs after
  * the user confirms the review table.
  */

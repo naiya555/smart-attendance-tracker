@@ -1,7 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, FileText, Trash2, Upload } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  FileText,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -20,18 +28,16 @@ import { fetchSlots } from '@/features/timetable/api'
 import { DAY_NAMES, toClock } from '@/features/timetable/validation'
 import {
   confirmUploadSlots,
+  discardUpload,
   mimeTypeOf,
   saveUpload,
   type ConfirmedSlotInput,
   type ExtractionMethod,
   type UploadRecord,
 } from '@/features/timetableUpload/api'
+import { parseTextPages, type TextPage } from '@/features/timetableUpload/layout'
 import { ocrImages } from '@/features/timetableUpload/ocr'
-import {
-  deriveSubjectCode,
-  matchSubject,
-  parseTimetableText,
-} from '@/features/timetableUpload/parse'
+import { deriveSubjectCode, matchSubject } from '@/features/timetableUpload/parse'
 import {
   MAX_PAGES,
   readImage,
@@ -49,18 +55,10 @@ import {
 
 const PALETTE = ['#2563EB', '#7C3AED', '#DB2777', '#EA580C', '#16A34A', '#0891B2']
 
-type Phase = 'idle' | 'working' | 'review' | 'saving' | 'saved'
+type Phase = 'idle' | 'working' | 'review' | 'saving' | 'discarding' | 'saved'
 
-function rowsFromRead(
-  read: FileRead,
-  pageTexts: Map<number, string>,
-  subjects: ReviewSubject[],
-): ReviewRow[] {
-  const text = read.pages
-    .map((page) => pageTexts.get(page.pageNumber) ?? page.text)
-    .join('\n')
-
-  return parseTimetableText(text, () => crypto.randomUUID()).map((draft) => {
+function rowsFromPages(pages: TextPage[], subjects: ReviewSubject[]): ReviewRow[] {
+  return parseTextPages(pages, () => crypto.randomUUID()).map((draft) => {
     const match = matchSubject(draft.subjectText, subjects)
     return {
       id: draft.id,
@@ -74,6 +72,52 @@ function rowsFromRead(
       sourceLine: draft.sourceLine,
     }
   })
+}
+
+function emptyRow(): ReviewRow {
+  return {
+    id: crypto.randomUUID(),
+    dayOfWeek: '',
+    startTime: '09:00',
+    endTime: '10:00',
+    subjectChoice: '',
+    newSubjectName: '',
+    classroom: '',
+    confidence: 0,
+    sourceLine: '',
+  }
+}
+
+function RawTextPanel({ pages }: { pages: TextPage[] }) {
+  return (
+    <Card className="mt-4">
+      <details>
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+          <ChevronDown className="size-4 text-ink-muted" aria-hidden="true" />
+          View extracted raw text
+          <span className="font-normal text-ink-muted">
+            ({pages.length} {pages.length === 1 ? 'page' : 'pages'})
+          </span>
+        </summary>
+        <p className="mt-2 text-xs text-ink-muted">
+          This is what the PDF text layer or OCR actually read. Use it to check why a row
+          was missed.
+        </p>
+        <div className="mt-2 space-y-3">
+          {pages.map((page) => (
+            <div key={page.pageNumber}>
+              <p className="text-xs font-semibold">Page {page.pageNumber}</p>
+              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-muted/40 p-3 text-xs">
+                {page.text.trim().length > 0
+                  ? page.text
+                  : 'No text was read from this page.'}
+              </pre>
+            </div>
+          ))}
+        </div>
+      </details>
+    </Card>
+  )
 }
 
 function ReviewTable({
@@ -199,13 +243,16 @@ function ReviewTable({
     {
       key: 'confidence',
       header: 'Read',
-      render: (row) => (
-        <span className="whitespace-nowrap">
-          <Badge tone={row.confidence >= 0.9 ? 'success' : 'warning'}>
-            {Math.round(row.confidence * 100)}%
-          </Badge>
-        </span>
-      ),
+      render: (row) =>
+        row.confidence > 0 ? (
+          <span className="whitespace-nowrap">
+            <Badge tone={row.confidence >= 0.9 ? 'success' : 'warning'}>
+              {Math.round(row.confidence * 100)}%
+            </Badge>
+          </span>
+        ) : (
+          <span className="text-xs text-ink-muted">By hand</span>
+        ),
     },
     {
       key: 'problem',
@@ -241,7 +288,7 @@ function ReviewTable({
       columns={columns}
       rows={rows}
       getRowId={(row) => row.id}
-      emptyMessage="No rows. Add a slot by hand on the Timetable screen."
+      emptyMessage="No rows yet. Use Add row manually to type a slot."
       caption="Every row is checked again when you save."
     />
   )
@@ -260,6 +307,7 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
   const [rows, setRows] = useState<ReviewRow[]>([])
   const [upload, setUpload] = useState<UploadRecord | null>(null)
   const [read, setRead] = useState<FileRead | null>(null)
+  const [extracted, setExtracted] = useState<TextPage[]>([])
   const [method, setMethod] = useState<ExtractionMethod>('pdf_text')
   const [confirmed, setConfirmed] = useState(false)
   const [savedCount, setSavedCount] = useState(0)
@@ -292,7 +340,8 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
   const savedSlots = slotsQuery.data ?? []
   const problems = problemCount(rows, savedSlots)
   const ready = reviewIsReady(rows, savedSlots)
-  const canSave = ready && confirmed && phase === 'review' && !slotsQuery.isPending
+  const canSave =
+    ready && confirmed && phase === 'review' && !slotsQuery.isPending && upload !== null
 
   const reset = () => {
     setPhase('idle')
@@ -301,6 +350,7 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
     setRows([])
     setUpload(null)
     setRead(null)
+    setExtracted([])
     setConfirmed(false)
     setError(null)
   }
@@ -311,6 +361,7 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
     setError(null)
     setRows([])
     setUpload(null)
+    setExtracted([])
     setConfirmed(false)
     setPhase('working')
     setPercent(2)
@@ -341,7 +392,7 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
         .filter((page) => page.image !== null)
         .map((page) => ({ pageNumber: page.pageNumber, image: page.image as Blob }))
 
-      const pageTexts = new Map<number, string>()
+      const ocrPages = new Map<number, TextPage>()
       let usedOcr = false
 
       if (needsOcr.length > 0) {
@@ -349,9 +400,20 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
           setPercent(60 + Math.round(progress.percent * 0.35))
           setProgressMessage(progress.message)
         })
-        for (const item of texts) pageTexts.set(item.pageNumber, item.text)
+        for (const item of texts) ocrPages.set(item.pageNumber, item)
         usedOcr = true
       }
+
+      const pages: TextPage[] = result.pages.map(
+        (page) =>
+          ocrPages.get(page.pageNumber) ?? {
+            pageNumber: page.pageNumber,
+            text: page.text,
+            items: page.items,
+            width: page.width,
+            height: page.height,
+          },
+      )
 
       const textPages = result.pages.filter(
         (page) => page.image === null && page.text.trim().length > 0,
@@ -359,17 +421,11 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
       const extractionMethod: ExtractionMethod =
         usedOcr && textPages.length > 0 ? 'hybrid' : usedOcr ? 'ocr' : 'pdf_text'
 
-      const draftRows = rowsFromRead(result, pageTexts, subjects)
+      const draftRows = rowsFromPages(pages, subjects)
 
-      if (draftRows.length === 0) {
-        setPhase('idle')
-        setRead(result)
-        setError(
-          'No timetable rows were found in this file. Check that the day and time columns are readable, or add the slots by hand.',
-        )
-        return
-      }
-
+      setRead(result)
+      setExtracted(pages)
+      setMethod(extractionMethod)
       setPercent(97)
       setProgressMessage('Saving the uploaded file…')
 
@@ -381,12 +437,18 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
         drafts: draftRows,
       })
 
-      setRead(result)
-      setMethod(extractionMethod)
       setUpload(record)
       setRows(draftRows)
       setPercent(100)
       setPhase('review')
+
+      if (draftRows.length === 0) {
+        toast({
+          tone: 'warning',
+          title: 'No rows were found automatically',
+          description: 'The raw text is below. Use Add row manually to build the slots.',
+        })
+      }
     } catch (cause) {
       setPhase('idle')
       setError(friendlyError(cause))
@@ -401,6 +463,41 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
 
   const removeRow = (id: string) => {
     setRows((current) => current.filter((row) => row.id !== id))
+    setConfirmed(false)
+  }
+
+  const addRow = () => {
+    setRows((current) => [...current, emptyRow()])
+    setConfirmed(false)
+  }
+
+  async function handleDiscard() {
+    if (phase === 'saving' || phase === 'discarding') return
+
+    if (!upload) {
+      reset()
+      return
+    }
+
+    setPhase('discarding')
+    setError(null)
+
+    try {
+      await discardUpload(upload)
+      toast({
+        tone: 'success',
+        title: 'Upload discarded',
+        description: 'The stored file was removed and the upload was marked discarded.',
+      })
+      reset()
+    } catch (cause) {
+      setPhase('review')
+      toast({
+        tone: 'error',
+        title: 'Could not discard the upload',
+        description: friendlyError(cause),
+      })
+    }
   }
 
   async function handleConfirm() {
@@ -487,7 +584,7 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
     }
   }
 
-  const busy = phase === 'working' || phase === 'saving'
+  const busy = phase === 'working' || phase === 'saving' || phase === 'discarding'
 
   return (
     <>
@@ -556,7 +653,8 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
           </label>
           <p className="mt-3 text-xs text-ink-muted">
             A text PDF is read directly. A scan or a photo needs OCR, which is slower and
-            is loaded only for that file.
+            is loaded only for that file. Grid timetables (days across the top, times down
+            the side) are read from the position of each word.
           </p>
         </Card>
       ) : null}
@@ -564,11 +662,21 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
       {busy ? (
         <Card>
           <CardHeader
-            title={phase === 'saving' ? 'Saving the rows…' : 'Reading the file…'}
+            title={
+              phase === 'saving'
+                ? 'Saving the rows…'
+                : phase === 'discarding'
+                  ? 'Discarding the upload…'
+                  : 'Reading the file…'
+            }
             description={progressMessage || 'This can take a moment for a scan.'}
           />
-          <Progress value={percent} label="Upload progress" />
-          <p className="mt-2 text-xs text-ink-muted tabular-nums">{percent}%</p>
+          {phase === 'discarding' ? null : (
+            <>
+              <Progress value={percent} label="Upload progress" />
+              <p className="mt-2 text-xs text-ink-muted tabular-nums">{percent}%</p>
+            </>
+          )}
         </Card>
       ) : null}
 
@@ -578,6 +686,12 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
             <CardHeader
               title="Check every row, then confirm"
               description="Fix a day, time, subject or room. Delete a row you do not need. Nothing is saved to your timetable before you press Save."
+              action={
+                <Button size="sm" variant="secondary" onClick={addRow}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  Add row manually
+                </Button>
+              }
             />
             <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
               <Badge tone="brand">{rows.length} rows</Badge>
@@ -598,7 +712,12 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
               </span>
               {upload ? <span className="font-mono">{upload.file_name}</span> : null}
             </div>
-            {problems > 0 ? (
+            {rows.length === 0 ? (
+              <p className="mt-2 text-sm text-ink-muted">
+                No rows were found in this file. The raw text is below. Use Add row
+                manually to type each slot, then confirm.
+              </p>
+            ) : problems > 0 ? (
               <p className="mt-2 text-sm text-danger">
                 {problems} {problems === 1 ? 'row needs' : 'rows need'} attention before
                 saving.
@@ -636,7 +755,11 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
                 <Upload className="size-4" aria-hidden="true" />
                 Save {rows.length} slots
               </Button>
-              <Button variant="secondary" onClick={reset} disabled={phase === 'saving'}>
+              <Button
+                variant="secondary"
+                onClick={() => void handleDiscard()}
+                disabled={phase === 'saving'}
+              >
                 Discard
               </Button>
             </div>
@@ -645,6 +768,10 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
                 Tick the box to enable saving.
               </p>
             ) : null}
+            <p className="mt-2 text-xs text-ink-muted">
+              Discard removes the stored file and marks this upload discarded. No slot is
+              written to your timetable.
+            </p>
           </Card>
 
           <p className="mt-3 text-xs text-ink-muted">
@@ -653,6 +780,8 @@ function UploadWorkspace({ semesterId }: { semesterId: string }) {
           </p>
         </>
       ) : null}
+
+      {extracted.length > 0 ? <RawTextPanel pages={extracted} /> : null}
     </>
   )
 }
