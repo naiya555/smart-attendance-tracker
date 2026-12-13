@@ -75,6 +75,8 @@ semesters 1─N review_periods 1─N attendance_reports
 14. **`lectures.notes` kept; `attendance.remarks` kept**, so a student can record "medical leave" without a status change.
 15. **One active semester per student.** Migration `0004` adds a trigger that switches the other semesters off. `activate_semester()` changes the flag and `profiles.current_semester_id` in one call, so the two cannot disagree.
 16. **Class-group management runs in RPCs (`0004`).** `rotate_invite_code()`, `set_class_member_role()`, `remove_class_member()` and `leave_class()` check the caller on the server: owner only, and the owner cannot leave or change its own role. `class_member_directory()` gives classmates the name, role and join date of the members in their own group, which is the only profile data a non-owner can read.
+17. **The signup trigger has a name fallback (`0005`).** `profiles.full_name` rejects an empty name, but the trigger used to insert `''` when the signup sent no name, so such a signup failed with a 500. It now falls back to the email name part, then to `Student`. A name in the signup metadata still wins.
+18. **Subject codes are stored upper case (`0006`).** `unique (user_id, semester_id, code)` compares exactly, so `DS` and `ds` could both exist, and the class timetable would then match two subjects. A `BEFORE INSERT OR UPDATE` trigger trims the name and upper-cases the code and the colour, so the unique key is the only duplicate check needed.
 
 ## 5. Indexes
 

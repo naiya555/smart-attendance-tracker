@@ -1,6 +1,12 @@
 /** Turns a Supabase or network error into one clear sentence for the user. */
 export function friendlyError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
+  // Supabase returns plain objects with a `message`, not Error instances.
+  const message =
+    error instanceof Error
+      ? error.message
+      : error && typeof error === 'object' && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : String(error)
   const lower = message.toLowerCase()
 
   if (lower.includes('invalid login credentials')) {
@@ -44,6 +50,9 @@ export function friendlyError(error: unknown): string {
   }
   if (lower.includes('duplicate key') && lower.includes('invite_code')) {
     return 'That invite code is already in use. Try again.'
+  }
+  if (lower.includes('duplicate key') && lower.includes('uq_user_sem_subject_code')) {
+    return 'A subject with this code already exists in this semester.'
   }
   return message
 }
