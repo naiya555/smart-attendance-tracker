@@ -29,12 +29,19 @@ Repo init, `.gitignore`, `.env.example`, TypeScript strict, ESLint, Prettier, Vi
 - Duplicate code per semester blocked with a clear message.
 - **Exit check:** unique constraint error is shown as "A subject with this code already exists".
 
-## Phase 5 — Manual timetable + upload/OCR (gate)
+## Phase 5 — Manual timetable + upload/OCR (gate) — built, waiting on your check
 - Manual slot form and weekly grid. Multiple lectures per day, multiple slots for one subject, sequence numbers, overlap rejection.
 - Upload: PDF (text first, canvas + OCR fallback), image, screenshot. Progress, page limit (10), sequential workers, worker cleanup in `finally`.
 - Editable verification table: subject match to existing subjects or new one, day, start, end, room, confidence. Add/delete rows. **Save is disabled until every row is valid and the user presses Confirm.**
 - Upload provenance saved to `timetable_uploads`; file to private Storage.
 - **Exit check:** a real timetable PDF of mine and a phone screenshot both parse into editable rows; nothing is written to `timetables` before confirmation.
+
+What exists now:
+- `src/features/timetable/` — slot CRUD, overlap check before the request, weekly grid grouped by day.
+- `src/features/timetableUpload/` — `parse.ts` (text to draft rows), `review.ts` (row rules), `readFile.ts` (PDF text + canvas render), `ocr.ts` (one Tesseract worker, sequential pages, terminated in `finally`), `api.ts` (private Storage upload, provenance row, confirmation insert).
+- No new migration. The overlap rule is the `ex_timetables_no_overlap` constraint from `0002`, and the bucket plus its policies are from `0003`.
+- Bundle: `pdf` 444.21 kB and the Tesseract wrapper 17.25 kB are separate chunks, loaded only on `/timetable/upload`. PDF text reading needs no worker download from a CDN; OCR does (see `07-dependencies.md`).
+- Not yet verified: a real PDF and a real screenshot. The parser and the review rules have unit tests, but the file path needs a browser and a real file, which I could not run here.
 
 ## Phase 6 — Daily attendance
 - Daily list from `ensure_lectures`, plus extra lectures and pending badge.
@@ -104,7 +111,7 @@ Final chunks: `react-vendor` 310 kB, `supabase-vendor` 219 kB, `zod-vendor` 79 k
 Still open, in their phases:
 
 1. `recharts` stays in a dynamic import inside `ChartCard` when the first chart is built (Phase 10). Today nothing imports it, so it is not in the bundle at all.
-2. `pdfjs-dist` (Phase 5), `tesseract.js` (Phase 5) and `xlsx` (Phase 11) are not installed yet. Each one arrives as its own dynamic import in the feature that uses it, and the build is re-checked in that phase.
+2. `pdfjs-dist` and `tesseract.js` arrived in Phase 5 as dynamic imports: `pdf` 444.21 kB and a 17.25 kB wrapper, both outside the first load. `xlsx` follows in Phase 11.
 
 ## Order notes
 

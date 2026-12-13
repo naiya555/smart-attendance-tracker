@@ -4,7 +4,7 @@ export type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
 export type ToastInput = {
   title: string
-  description?: string
+  description?: string | undefined
   tone?: ToastTone
   /** Milliseconds before auto-dismiss. 0 keeps it until closed. */
   durationMs?: number

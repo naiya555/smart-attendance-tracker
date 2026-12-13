@@ -54,5 +54,23 @@ export function friendlyError(error: unknown): string {
   if (lower.includes('duplicate key') && lower.includes('uq_user_sem_subject_code')) {
     return 'A subject with this code already exists in this semester.'
   }
+  if (
+    lower.includes('ex_timetables_no_overlap') ||
+    lower.includes('exclusion constraint')
+  ) {
+    return 'That time overlaps another timetable slot. Change the start or end time.'
+  }
+  if (lower.includes('chk_slot_times') || lower.includes('chk_lecture_times')) {
+    return 'The end time must be after the start time.'
+  }
+  if (lower.includes('bucket not found')) {
+    return 'The timetable storage bucket is missing. Apply the 0003 migration in Supabase.'
+  }
+  if (lower.includes('payload too large') || lower.includes('exceeded the maximum')) {
+    return 'The file is larger than the 10 MB limit.'
+  }
+  if (lower.includes('invalid mime type')) {
+    return 'Use a PDF, PNG, JPG or WebP file.'
+  }
   return message
 }

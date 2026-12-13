@@ -11,9 +11,9 @@ export function TimeInput({
 }: {
   id: string
   label: string
-  hint?: string
-  error?: string
-  className?: string
+  hint?: string | undefined
+  error?: string | undefined
+  className?: string | undefined
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="space-y-1.5">

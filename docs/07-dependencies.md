@@ -24,8 +24,8 @@ Versions below are the current registry versions on this machine (checked today 
 
 | Package | Current | Used by | Notes |
 | --- | --- | --- | --- |
-| `pdfjs-dist` | 6.5.438 | Timetable upload: text extraction, canvas render | Worker from same version via `?url`. Modern-browser only; fine for Android WebView 90+ |
-| `tesseract.js` | 7.0.0 | OCR fallback for scanned PDFs and images | `eng` traineddata only, sequential pages, worker terminated after use |
+| `pdfjs-dist` | 6.5.438 | Timetable upload: text extraction, canvas render | Worker from same version via `?url`, bundled as an asset, loaded only on the upload screen |
+| `tesseract.js` | 7.0.0 | OCR fallback for scanned PDFs and images | `eng` traineddata only, sequential pages, worker terminated after use. The wrapper is bundled (17 kB), but the worker script, WASM core and `eng` data come from jsDelivr on first OCR use, so OCR needs a network connection; a fully offline bundle is a Phase 13 decision |
 | `xlsx` (SheetJS) | 0.18.5 | End-term `.xlsx` export | Only generated from a report object |
 | `jspdf` + `jspdf-autotable` | 4.2.1 / 5.0.9 | PDF report card | Vector text, A4 |
 | `idb` | 8.0.4 | Offline mutation queue | Small IndexedDB wrapper |
