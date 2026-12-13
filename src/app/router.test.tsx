@@ -61,8 +61,13 @@ describe('routes', () => {
   it.each(screenPaths)('renders a screen at %s', async (path) => {
     renderAt(path)
 
-    // Each screen is a lazy chunk, so wait for the import to settle.
-    const headings = await screen.findAllByRole('heading', { level: 1 })
+    // Each screen is a lazy chunk, so wait for the import to settle. The limit
+    // is generous because the chunks load in parallel with other test files.
+    const headings = await screen.findAllByRole(
+      'heading',
+      { level: 1 },
+      { timeout: 5000 },
+    )
     expect(headings[0]).toBeDefined()
     expect(headings[0]?.textContent?.length ?? 0).toBeGreaterThan(0)
   })

@@ -38,17 +38,26 @@ Repo init, `.gitignore`, `.env.example`, TypeScript strict, ESLint, Prettier, Vi
 
 What exists now:
 - `src/features/timetable/` — slot CRUD, overlap check before the request, weekly grid grouped by day.
-- `src/features/timetableUpload/` — `parse.ts` (text to draft rows), `review.ts` (row rules), `readFile.ts` (PDF text + canvas render), `ocr.ts` (one Tesseract worker, sequential pages, terminated in `finally`), `api.ts` (private Storage upload, provenance row, confirmation insert).
+- `src/features/timetableUpload/` — `parse.ts` (text to draft rows, several times on one line), `layout.ts` (grid timetables from word positions: days across the top, times down the side, and the transposed layout), `review.ts` (row rules), `readFile.ts` (PDF text + positions + canvas render), `ocr.ts` (one Tesseract worker, word boxes, sequential pages, terminated in `finally`), `api.ts` (private Storage upload, provenance row, discard cleanup, confirmation insert).
+- `/timetable/upload` shows a collapsible **View extracted raw text** panel, keeps a review table with **Add row manually** even when 0 rows were read, and **Discard** removes the stored file and marks the `timetable_uploads` row `discarded`.
 - No new migration. The overlap rule is the `ex_timetables_no_overlap` constraint from `0002`, and the bucket plus its policies are from `0003`.
 - Bundle: `pdf` 444.21 kB and the Tesseract wrapper 17.25 kB are separate chunks, loaded only on `/timetable/upload`. PDF text reading needs no worker download from a CDN; OCR does (see `07-dependencies.md`).
-- Not yet verified: a real PDF and a real screenshot. The parser and the review rules have unit tests, but the file path needs a browser and a real file, which I could not run here.
+- Not yet verified: a real PDF and a real screenshot in a browser. The line parser, the grid parser and the review rules have unit tests, including synthetic grid fixtures, but the file path needs a real file and a browser, which I could not run here.
 
-## Phase 6 — Daily attendance
-- Daily list from `ensure_lectures`, plus extra lectures and pending badge.
-- One-tap statuses, bulk "mark all present / all cancelled", undo via history.
+## Phase 6 — Daily attendance — built, waiting on your check
+- Daily list from `ensure_lectures`, plus extra lectures and a pending badge.
+- One-tap statuses (all seven), bulk "all present / all absent / all cancelled", undo back to pending.
 - Edit past dates, remarks, duplicate prevention, audit timeline per lecture.
 - No auto-marking, no default status.
 - **Exit check:** marking 3 lectures then editing one produces exactly one row per lecture and 4 audit rows.
+
+What exists now:
+- `src/features/attendance/` — `api.ts` (ensure the day, read lectures with their marks, upsert one mark per lecture, bulk mark, clear a mark, add/delete an extra lecture, read the audit trail), `validation.ts` (the seven statuses, day totals, date helpers, extra-lecture rule), `types.ts`, `pages/AttendancePage.tsx`.
+- `/attendance` and `/attendance/:date`: date picker, previous/next day, summary (attended, pending, percentage), one-tap chips for every status, remark field, per-lecture history dialog, Undo, bulk marking, extra lecture dialog.
+- Pending lectures stay visible and count as (not attended) in the percentage until they are marked; the screen never writes a status on its own.
+- Duplicate prevention is `uq_attendance_user_lecture` plus `upsert(onConflict: 'user_id,lecture_id')`; the audit rows come from the existing `trg_attendance_audit` trigger, so the client cannot forge them.
+- No new migration. `ensure_lectures`, `lectures`, `attendance` and `attendance_audit_logs` all come from `0002`.
+- Not yet verified: the exit check with real rows. The day totals, pending rule and date helpers have unit tests, but marking through the browser needs your signed-in account, which I could not do here.
 
 ## Phase 7 — Holidays and events
 - Full-day and range holidays; full-day and partial-day events with start/end.

@@ -63,6 +63,12 @@ export function friendlyError(error: unknown): string {
   if (lower.includes('chk_slot_times') || lower.includes('chk_lecture_times')) {
     return 'The end time must be after the start time.'
   }
+  if (lower.includes('bad range')) {
+    return 'That date is outside the range this semester allows.'
+  }
+  if (lower.includes('uq_attendance_user_lecture')) {
+    return 'This lecture already has a mark. Change the existing mark instead.'
+  }
   if (lower.includes('bucket not found')) {
     return 'The timetable storage bucket is missing. Apply the 0003 migration in Supabase.'
   }
