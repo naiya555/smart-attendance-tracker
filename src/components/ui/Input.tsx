@@ -5,8 +5,8 @@ const fieldClasses =
 
 type FieldProps = {
   label: string
-  hint?: string
-  error?: string
+  hint?: string | undefined
+  error?: string | undefined
   id: string
 }
 
